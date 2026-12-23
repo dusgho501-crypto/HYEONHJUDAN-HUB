@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { I18nProvider, LANGUAGE_OPTIONS, useI18n } from "./i18n";
 import "./style.css";
+import ViewerBoard from "./viewer-board";
 
 const CHANNEL = process.env.NEXT_PUBLIC_YOUTUBE_CHANNEL_URL || "https://www.youtube.com/channel/UCltJz_jkCxQxd2mTqrn3Lfg";
 const TOONATION = process.env.NEXT_PUBLIC_TOONATION_URL || "https://toon.at/donate/hyunjujuju030";
@@ -73,6 +74,7 @@ function HubContent() {
           <nav className="top-nav">
             <button className={page==="home"?"active":""} onClick={() => openPage("home")} type="button">{t("nav.home")}</button>
             <button className={page==="videos"?"active":""} onClick={() => openPage("videos")} type="button">{t("nav.videos")}</button>
+            <button className={page==="viewer-board"?"active":""} onClick={() => openPage("viewer-board")} type="button">💜 시청자 게시판</button>
             <button onClick={() => go(COMMUNITY)} type="button">{t("nav.post")}</button>
             <button onClick={() => go(TOONATION)} type="button">{t("nav.support")}</button>
             
@@ -133,6 +135,9 @@ function HubContent() {
                   <button onClick={() => openPage("videos")} type="button">
                     🎥 <span>{t("menu.videos")}</span>
                   </button>
+                  <button onClick={() => openPage("viewer-board")} type="button">
+                    💜 <span>시청자 게시판</span>
+                  </button>
                   <button onClick={() => { go(COMMUNITY); setMenuOpen(false); }} type="button">
                     📝 <span>{t("menu.news")}</span>
                   </button>
@@ -171,12 +176,13 @@ function HubContent() {
         <main className="container">
           <section className="hero-section">
       <div className="hero-copy">
-        <span className="eyebrow">HYEONJU'S STORY.ZIP</span>
+        <span className="eyebrow">A LITTLE WORLD FULL OF STORIES</span>
 
         <div className="hero-logo" aria-hidden="true">
-          <img src="/images/hyeonju-logo.png" alt="" />
+          <img src="/images/dearworld-logo.png" alt="현주의 디어월드 캐릭터 로고" />
         </div>
 
+        <p className="hero-tagline">현주와 시청자들의 이야기가 모이는 특별한 공간</p>
         <div className="hero-actions">
           <button className="hero-primary" onClick={() => go(data.live?.url || CHANNEL)} type="button">
             {data.live ? t("action.watchLive") : t("action.youtubeChannel")}
@@ -328,6 +334,8 @@ function HubContent() {
         </main>
       )}
 
+      {page === "viewer-board" && <ViewerBoard />}
+
       {page === "settings" && (
         <main className="container sub-page">
           <PageHeader emoji="🔔" title="방송 알림" text="현주님의 새로운 소식을 놓치지 않도록 준비해요." back={() => openPage("home")}/>
@@ -341,7 +349,7 @@ function HubContent() {
       )}
 
       <footer className="footer">
-        <div><strong>현주의스토리.zip</strong><span>HYEONJU'S STORY.ZIP</span></div>
+        <div><strong>현주의 디어월드</strong><span>HYEONJU'S DEAR WORLD</span></div>
         <button onClick={() => openPage("home")} type="button">맨 위로 ↑</button>
       </footer>
     </div>
