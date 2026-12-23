@@ -92,7 +92,17 @@ export async function checkRateLimit(request, action, maxRequests) {
 export function adminAuthorized(request) {
   const expected = process.env.BOARD_ADMIN_PASSWORD;
   const supplied = request.headers.get("x-board-admin-password") || "";
+
+  console.log("[BOARD AUTH DIAG]", {
+    envExists: Boolean(expected),
+    received: Boolean(supplied),
+    matched: Boolean(expected && supplied &&
+      Buffer.from(expected).length === Buffer.from(supplied).length &&
+      timingSafeEqual(Buffer.from(expected), Buffer.from(supplied))),
+  });
+
   if (!expected || !supplied) return false;
+
   const a = Buffer.from(expected);
   const b = Buffer.from(supplied);
   return a.length === b.length && timingSafeEqual(a, b);
