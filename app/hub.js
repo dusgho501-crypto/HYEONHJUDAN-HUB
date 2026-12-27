@@ -67,8 +67,8 @@ function HubContent() {
       <header className="site-header">
         <div className="header-inner">
           <button className="brand" onClick={() => openPage("home")} type="button">
-            <span className="brand-mark">💜</span>
-            <span><strong>현주의스토리.zip</strong><small>HYEONJU UNIVERSE</small></span>
+            <img className="brand-mark" src="/images/dearworld-app-icon.png" alt="현주의 디어월드" />
+            <span><strong>현주의 디어월드</strong><small>HYEONJU'S DEAR WORLD</small></span>
           </button>
 
           <nav className="top-nav">
@@ -116,7 +116,7 @@ function HubContent() {
                 <div className="menu-panel-head">
                   <div>
                     <span className="section-label">MENU</span>
-                    <h2>현주의스토리.zip</h2>
+                    <h2>현주의 디어월드</h2>
                   </div>
                   <button
                     className="menu-close"
@@ -372,7 +372,7 @@ function LinkCard({icon,title,text,onClick}) {
 }
 
 function PageHeader({emoji,title,text,back}) {
-  return <div className="page-header"><button className="back-button" onClick={back} type="button">←</button><span className="page-emoji">{emoji}</span><div><span className="section-label">HYEONJU UNIVERSE</span><h1>{title}</h1><p>{text}</p></div></div>;
+  return <div className="page-header"><button className="back-button" onClick={back} type="button">←</button><span className="page-emoji">{emoji}</span><div><span className="section-label">HYEONJU'S DEAR WORLD</span><h1>{title}</h1><p>{text}</p></div></div>;
 }
 
 function Setting({t,storageKey}) {

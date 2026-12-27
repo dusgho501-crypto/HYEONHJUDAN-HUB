@@ -18,7 +18,7 @@ export const MESSAGES = {
     "nav.post": "Post",
     "nav.support": "후원",
     "nav.notification": "알림 설정",
-    "brand.title": "현주의스토리.zip",
+    "brand.title": "현주의 디어월드",
     "brand.tagline": "현주의 모든 순간을 한곳에 📦",
     "menu.all": "전체 메뉴",
     "menu.home": "홈",

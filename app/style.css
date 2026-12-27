@@ -63,15 +63,7 @@ button{
   text-align:left;
 }
 
-.brand-mark{
-  width:38px;
-  height:38px;
-  display:grid;
-  place-items:center;
-  border-radius:12px;
-  background:var(--purple-soft);
-  font-size:18px;
-}
+.brand-mark{width:38px;height:38px;display:block;flex:0 0 38px;object-fit:cover;border-radius:12px}
 
 .brand strong,.brand small{
   display:block;
@@ -1905,7 +1897,7 @@ html{background:#fbf9ff}
 body{color:var(--ink);background:radial-gradient(circle at 12% 8%,rgba(224,207,255,.22),transparent 25%),radial-gradient(circle at 90% 20%,rgba(255,224,240,.25),transparent 24%),#fbf9ff}
 .site-header{border-bottom:1px solid rgba(230,219,246,.9);background:rgba(255,255,255,.88)}
 .brand{gap:11px}
-.brand-mark{color:#fff;background:linear-gradient(145deg,#b99beb,#8d69d2);border:1px solid rgba(255,255,255,.85);box-shadow:0 5px 14px rgba(137,103,203,.2)}
+.brand-mark{object-fit:cover}
 .brand strong{color:#4e3c67;font-size:14px}
 .brand small{color:#a18bbd}
 .top-nav button:hover,.top-nav button.active{color:var(--purple-dark);background:#f2ebff}
