@@ -316,3 +316,116 @@
   .reportRow { align-items: flex-start; flex-wrap: wrap; }
   .commentForm { align-items: stretch; }
 }
+
+/* ???? */
+.attachmentArea {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+.attachmentToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid #e9def5;
+  border-radius: 10px;
+  background: #faf7ff;
+  color: #7658a8;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.attachmentToggle:hover {
+  background: #f1eafa;
+}
+.attachmentToggle small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #e9def5;
+  color: #7054a4;
+  font-size: 10px;
+}
+.attachmentComposer {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #eee7f5;
+  border-radius: 12px;
+  background: #fcfaff;
+}
+.attachmentComposer > strong { color: #78629d; font-size: 12px; }
+.attachButton {
+  display: inline-flex;
+  width: fit-content;
+  padding: 9px 13px;
+  border-radius: 9px;
+  background: #f0e9fb;
+  color: #7054a4;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.attachButton input { display: none; }
+.linkInput { display: flex; gap: 7px; }
+.linkInput input { min-width: 0; flex: 1; }
+.linkInput button {
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: #eee7f8;
+  color: #7054a4;
+  font-size: 12px;
+  font-weight: 700;
+}
+.attachmentComposer > small { color: #8b70bd; font-size: 11px; }
+.attachmentList { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 8px; }
+.attachmentItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid #eee7f5;
+  border-radius: 9px;
+  background: #fff;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.attachmentItem a { color: #7054a4; text-decoration: none; }
+.attachmentItem img {
+  display: block;
+  width: 100px;
+  height: 85px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.attachmentItem button { color: #a17ebd; background: transparent; font-size: 17px; }
+.detailCard > .attachmentList, .comment > .attachmentList { margin: 8px 0 14px; }
+@media (max-width: 640px) {
+  .linkInput { flex-wrap: wrap; }
+  .linkInput input { width: 100%; flex-basis: 100%; }
+  .attachmentItem img { width: 82px; height: 72px; }
+}
+
+.pushButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 13px;
+  padding: 9px 14px;
+  border: 1px solid #e5d8fa;
+  border-radius: 12px;
+  background: #f7f1ff;
+  color: #7652ad;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.pushButton:hover { background: #eee4ff; }
+.pushButton:disabled { opacity: 0.6; cursor: wait; }

@@ -10,7 +10,7 @@ export async function GET(request) {
     await ensureBoardTables();
     const sql = getSql();
     const comments = await sql`
-      SELECT id, post_id, nickname, content, created_at
+      SELECT id, post_id, nickname, content, attachments, created_at
       FROM viewer_comments
       WHERE post_id = ${postId}
       ORDER BY created_at ASC
@@ -27,6 +27,8 @@ export async function POST(request) {
   try {
     if (!(await checkRateLimit(request, "comment", 15))) return jsonError("댓글 작성은 10분에 15회까지 가능합니다.", 429);
     const body = await request.json();
+    const attachments = validateAttachments(body.attachments);
+    if (attachments === null) return jsonError("첨부파일 정보가 올바르지 않습니다.");
     const postId = Number(body.postId);
     const nickname = validateText(body.nickname, 40);
     const content = validateText(body.content, 1000);
@@ -40,9 +42,9 @@ export async function POST(request) {
     const exists = await sql`SELECT id FROM viewer_posts WHERE id = ${postId}`;
     if (!exists.length) return jsonError("게시글을 찾을 수 없습니다.", 404);
     const rows = await sql`
-      INSERT INTO viewer_comments (post_id, nickname, content)
-      VALUES (${postId}, ${nickname}, ${content})
-      RETURNING id, post_id, nickname, content, created_at
+      INSERT INTO viewer_comments (post_id, nickname, content, attachments)
+      VALUES (${postId}, ${nickname}, ${content}, ${JSON.stringify(attachments)}::jsonb)
+      RETURNING id, post_id, nickname, content, attachments, created_at
     `;
     return Response.json({ ok: true, comment: rows[0] }, { status: 201 });
   } catch (error) {
@@ -66,4 +68,39 @@ export async function DELETE(request) {
     console.error("Viewer comments DELETE:", error);
     return jsonError("댓글 삭제 중 오류가 발생했습니다.", 500);
   }
+}
+
+
+function validateAttachments(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 10) return null;
+  const allowedTypes = new Set([
+    "image/jpeg", "image/png", "image/webp", "image/gif",
+    "application/pdf", "text/plain", "text/csv",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  ]);
+  const result = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object" || typeof item.url !== "string") return null;
+    let url;
+    try { url = new URL(item.url); } catch { return null; }
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (item.type === "link") {
+      if (item.url.length > 2048) return null;
+      result.push({ type: "link", url: url.toString(), name: String(item.name || url.hostname).slice(0, 150) });
+      continue;
+    }
+    if (!url.hostname.endsWith(".public.blob.vercel-storage.com")) return null;
+    if (typeof item.contentType !== "string" || !allowedTypes.has(item.contentType)) return null;
+    const size = Number(item.size);
+    const image = item.contentType.startsWith("image/");
+    if (!Number.isSafeInteger(size) || size <= 0 || size > (image ? 8 : 15) * 1024 * 1024) return null;
+    result.push({
+      url: url.toString(), contentType: item.contentType, size,
+      name: String(item.name || "????").slice(0, 150)
+    });
+  }
+  return result;
 }

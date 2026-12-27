@@ -23,6 +23,14 @@ export default function ViewerBoard() {
   const [nickname, setNickname] = useState("");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [postAttachments, setPostAttachments] = useState([]);
+  const [commentAttachments, setCommentAttachments] = useState([]);
+  const [attachmentUploading, setAttachmentUploading] = useState(false);
+  const [postLink, setPostLink] = useState("");
+  const [commentLink, setCommentLink] = useState("");
+  const [postAttachmentOpen, setPostAttachmentOpen] = useState(false);
+  const [commentAttachmentOpen, setCommentAttachmentOpen] = useState(false);
+
   const [activePost, setActivePost] = useState(null);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState("");
@@ -31,6 +39,8 @@ export default function ViewerBoard() {
   const [adminInput, setAdminInput] = useState("");
   const [reports, setReports] = useState([]);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [boardPushOn, setBoardPushOn] = useState(false);
+  const [boardPushLoading, setBoardPushLoading] = useState(false);
 
   const loadPosts = useCallback(async () => {
     try {
@@ -45,10 +55,240 @@ export default function ViewerBoard() {
   }, []);
 
   useEffect(() => {
-    try { setNickname(localStorage.getItem("hyeonju-board-nickname") || ""); } catch {}
+    try {
+      setNickname(localStorage.getItem("hyeonju-board-nickname") || "");
+      setBoardPushOn(localStorage.getItem("hyeonju-board-push") === "true");
+    } catch {}
     loadPosts();
   }, [loadPosts]);
 
+  const toggleBoardPush = async () => {
+    if (boardPushLoading) return;
+
+    setBoardPushLoading(true);
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error("이 브라우저는 푸시 알림을 지원하지 않습니다.");
+      }
+
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+
+      if (boardPushOn) {
+        if (subscription) {
+          await readJson(await fetch("/api/viewer-board/push", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: subscription.endpoint }),
+          }));
+        }
+        localStorage.setItem("hyeonju-board-push", "false");
+        setBoardPushOn(false);
+        window.alert("게시판 새 글 알림을 해제했어요.");
+        return;
+      }
+
+      let permission = Notification.permission;
+      if (permission !== "granted") permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        throw new Error("브라우저 알림 권한을 허용해 주세요.");
+      }
+
+      const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+      if (!publicKey) throw new Error("VAPID 공개키가 설정되지 않았습니다.");
+
+      const padding = "=".repeat((4 - (publicKey.length % 4)) % 4);
+      const raw = window.atob((publicKey + padding).replace(/-/g, "+").replace(/_/g, "/"));
+      const applicationServerKey = Uint8Array.from([...raw].map((char) => char.charCodeAt(0)));
+
+      const activeSubscription = subscription || await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+
+      await readJson(await fetch("/api/viewer-board/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(activeSubscription.toJSON()),
+      }));
+
+      localStorage.setItem("hyeonju-board-push", "true");
+      setBoardPushOn(true);
+      window.alert("새 게시글 알림 신청이 완료됐어요! 💜");
+    } catch (err) {
+      console.error("Board push setting:", err);
+      window.alert(err.message || "알림 설정 중 오류가 발생했습니다.");
+    } finally {
+      setBoardPushLoading(false);
+    }
+  };
+
+  const uploadAttachment = async (file) => {
+    if (!file) return null;
+
+    setAttachmentUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const result = await readJson(await fetch("/api/viewer-board/upload", {
+        method: "POST",
+        body: formData,
+      }));
+
+      return result.file;
+    } finally {
+      setAttachmentUploading(false);
+    }
+  };
+
+
+  const handleAttachmentFiles = async (files, target) => {
+    const selected = Array.from(files || []);
+    if (!selected.length) return;
+    const current = target === "post" ? postAttachments : commentAttachments;
+    if (current.length + selected.length > 10) {
+      setError("????? ?? 10??? ?????.");
+      return;
+    }
+
+    const allowed = new Set([
+      "image/jpeg", "image/png", "image/webp", "image/gif",
+      "application/pdf", "text/plain", "text/csv",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    ]);
+
+    for (const file of selected) {
+      const image = file.type.startsWith("image/");
+      if (!allowed.has(file.type)) {
+        setError("???? ?? ?? ?????.");
+        return;
+      }
+      if (file.size <= 0 || file.size > (image ? 8 : 15) * 1024 * 1024) {
+        setError(image ? "???? 8MB ??? ?????." : "??? 15MB ??? ?????.");
+        return;
+      }
+    }
+
+    setError("");
+    try {
+      for (const file of selected) {
+        const uploaded = await uploadAttachment(file);
+        if (uploaded) {
+          if (target === "post") setPostAttachments(items => [...items, uploaded]);
+          else setCommentAttachments(items => [...items, uploaded]);
+        }
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const addLink = (target) => {
+    const value = target === "post" ? postLink : commentLink;
+    try {
+      const url = new URL(value.trim());
+      if (url.protocol !== "https:" || url.username || url.password) {
+        throw new Error("HTTPS ??? ??? ? ????.");
+      }
+      const current = target === "post" ? postAttachments : commentAttachments;
+      if (current.length >= 10) {
+        setError("????? ?? 10??? ?????.");
+        return;
+      }
+      const item = { type: "link", url: url.toString(), name: url.hostname };
+      if (target === "post") {
+        setPostAttachments(items => [...items, item]);
+        setPostLink("");
+      } else {
+        setCommentAttachments(items => [...items, item]);
+        setCommentLink("");
+      }
+      setError("");
+    } catch (err) {
+      setError(err.message || "??? HTTPS ??? ??? ???.");
+    }
+  };
+
+  const removeAttachment = (target, index) => {
+    if (target === "post") setPostAttachments(items => items.filter((_, i) => i !== index));
+    else setCommentAttachments(items => items.filter((_, i) => i !== index));
+  };
+
+  const renderAttachments = (items, target) => {
+    if (!items?.length) return null;
+    return (
+      <div className={styles.attachmentList}>
+        {items.map((item, index) => (
+          <div className={styles.attachmentItem} key={item.url + index}>
+            {item.type === "link" ? (
+              <a href={item.url} target="_blank" rel="noopener noreferrer">?? {item.name || item.url}</a>
+            ) : item.contentType?.startsWith("image/") ? (
+              <a href={item.url} target="_blank" rel="noopener noreferrer">
+                <img src={item.url} alt={item.name || "?? ???"} />
+              </a>
+            ) : (
+              <a href={item.url} target="_blank" rel="noopener noreferrer">?? {item.name || "????"}</a>
+            )}
+            {target && <button type="button" onClick={() => removeAttachment(target, index)} aria-label="?? ??">?</button>}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const attachmentComposer = (target) => {
+    const isPost = target === "post";
+    const items = isPost ? postAttachments : commentAttachments;
+    const link = isPost ? postLink : commentLink;
+    const setLink = isPost ? setPostLink : setCommentLink;
+    const isOpen = isPost ? postAttachmentOpen : commentAttachmentOpen;
+    const setOpen = isPost ? setPostAttachmentOpen : setCommentAttachmentOpen;
+
+    return (
+      <div className={styles.attachmentArea}>
+        <button
+          type="button"
+          className={styles.attachmentToggle}
+          onClick={() => setOpen(value => !value)}
+          aria-expanded={isOpen}
+          aria-label={isOpen ? "첨부 옵션 닫기" : "첨부 옵션 열기"}
+          title="파일 또는 링크 첨부"
+        >
+          📎
+          <span>첨부</span>
+          {items.length > 0 && <small>{items.length}</small>}
+        </button>
+
+        {isOpen && (
+          <div className={styles.attachmentComposer}>
+            <strong>첨부파일 {items.length}/10</strong>
+            <label className={styles.attachButton}>
+              + 파일 선택
+              <input type="file" multiple
+                accept="image/jpeg,image/png,image/webp,image/gif,.pdf,.txt,.csv,.docx,.xlsx,.pptx"
+                disabled={attachmentUploading || items.length >= 10}
+                onChange={event => {
+                  handleAttachmentFiles(event.target.files, target);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+            <div className={styles.linkInput}>
+              <input type="url" value={link} onChange={event => setLink(event.target.value)}
+                placeholder="https:// 링크 주소 입력" aria-label="첨부 링크 주소" />
+              <button type="button" onClick={() => addLink(target)}>링크 추가</button>
+            </div>
+            {attachmentUploading && <small>파일을 업로드하고 있습니다...</small>}
+          </div>
+        )}
+
+        {renderAttachments(items, target)}
+      </div>
+    );
+  };
   const openPost = async (post) => {
     setActivePost(post);
     setComments([]);
@@ -68,11 +308,12 @@ export default function ViewerBoard() {
       const result = await readJson(await fetch("/api/viewer-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nickname, title, content }),
+        body: JSON.stringify({ nickname, title, content, attachments: postAttachments }),
       }));
       try { localStorage.setItem("hyeonju-board-nickname", nickname.trim()); } catch {}
       setTitle("");
       setContent("");
+      setPostAttachments([]);
       await loadPosts();
       setActivePost(result.post);
       setComments([]);
@@ -91,11 +332,12 @@ export default function ViewerBoard() {
       const result = await readJson(await fetch("/api/viewer-comments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ postId: activePost.id, nickname, content: commentText }),
+        body: JSON.stringify({ postId: activePost.id, nickname, content: commentText, attachments: commentAttachments }),
       }));
       try { localStorage.setItem("hyeonju-board-nickname", nickname.trim()); } catch {}
       setComments((current) => [...current, result.comment]);
       setCommentText("");
+      setCommentAttachments([]);
       await loadPosts();
     } catch (err) {
       setError(err.message);
@@ -184,6 +426,15 @@ export default function ViewerBoard() {
           <span className={styles.eyebrow}>HYEONJU'S DEAR WORLD</span>
           <h1>💜 시청자 이야기방</h1>
           <p>현주를 좋아하는 사람들이 편하게 이야기를 나누는 공간이에요.</p>
+          <button
+            className={styles.pushButton}
+            type="button"
+            onClick={toggleBoardPush}
+            disabled={boardPushLoading}
+            aria-pressed={boardPushOn}
+          >
+            {boardPushLoading ? "알림 설정 중..." : boardPushOn ? "🔕 게시판 알림 끄기" : "💜 새 게시글 알림 받기"}
+          </button>
         </div>
         <button className={styles.refreshButton} onClick={loadPosts} type="button">↻ 새로고침</button>
       </div>
@@ -210,6 +461,7 @@ export default function ViewerBoard() {
           <label>내용
             <textarea value={content} onChange={(e) => setContent(e.target.value)} maxLength={5000} rows={5} placeholder="현주에게 전하고 싶은 이야기나 시청자들과 나누고 싶은 이야기를 적어 주세요." required minLength={2}/>
           </label>
+          {attachmentComposer("post")}
           <div className={styles.formFoot}>
             <div className={styles.emojiPicker} aria-label="이모티콘 추가">
               {EMOJIS.map((emoji) => <button key={emoji} type="button" onClick={() => addEmoji(emoji)} aria-label={`${emoji} 추가`}>{emoji}</button>)}
@@ -253,12 +505,14 @@ export default function ViewerBoard() {
             <button type="button" onClick={() => setActivePost(null)} aria-label="상세 닫기">✕</button>
           </div>
           <p className={styles.detailContent}>{activePost.content}</p>
+          {renderAttachments(activePost.attachments)}
           <div className={styles.commentHeading}>💬 댓글 {comments.length}</div>
           <div className={styles.commentList}>
             {comments.length === 0 ? <p className={styles.noComments}>첫 댓글을 남겨 주세요.</p> : comments.map((comment) => (
               <div className={styles.comment} key={comment.id}>
                 <div><b>{comment.nickname}</b><time>{formatDate(comment.created_at)}</time></div>
                 <p>{comment.content}</p>
+                {renderAttachments(comment.attachments)}
                 <span className={styles.commentActions}>
                   <button type="button" onClick={() => reportItem("comment", comment.id)}>신고</button>
                   {adminPassword && <button type="button" onClick={() => deleteComment(comment.id)}>삭제</button>}
@@ -266,6 +520,7 @@ export default function ViewerBoard() {
               </div>
             ))}
           </div>
+          {attachmentComposer("comment")}
           <form className={styles.commentForm} onSubmit={submitComment}>
             <input aria-label="댓글 내용" value={commentText} onChange={(e) => setCommentText(e.target.value)} maxLength={1000} minLength={2} placeholder="댓글을 입력해 주세요." required/>
             <button type="submit" disabled={busy}>등록</button>
