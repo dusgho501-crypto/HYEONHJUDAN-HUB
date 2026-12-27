@@ -1,6 +1,7 @@
 ﻿import { put } from "@vercel/blob";
 import { randomUUID } from "node:crypto";
 import { checkRateLimit, jsonError } from "../db.js";
+import { getSessionMember } from "../../viewer-auth/auth.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,9 @@ const ALLOWED_TYPES = {
 
 export async function POST(request) {
   try {
+    const member = await getSessionMember(request);
+    if (!member) return jsonError("파일 업로드는 로그인한 회원만 가능합니다.", 401);
+
     if (!(await checkRateLimit(request, "upload", 10))) {
       return jsonError("파일 업로드는 10분에 10회까지 가능합니다.", 429);
     }
@@ -63,3 +67,4 @@ export async function POST(request) {
     return jsonError("파일 업로드 중 오류가 발생했습니다. 저장소 설정을 확인해 주세요.", 500);
   }
 }
+

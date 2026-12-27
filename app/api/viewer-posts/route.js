@@ -1,4 +1,5 @@
-import { ensureBoardTables, getSql, checkRateLimit, adminAuthorized, validateText, moderationMessage, jsonError } from "../viewer-board/db.js";
+﻿import { ensureBoardTables, getSql, checkRateLimit, adminAuthorized, validateText, moderationMessage, jsonError } from "../viewer-board/db.js";
+import { getSessionMember } from "../viewer-auth/auth.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,38 +26,57 @@ export async function GET() {
 
 export async function POST(request) {
   try {
-    if (!(await checkRateLimit(request, "post", 5))) return jsonError("게시글 작성은 10분에 5회까지 가능합니다.", 429);
+    const member = await getSessionMember(request);
+    if (!member) return jsonError("게시글 작성은 로그인한 회원만 가능합니다.", 401);
+
+    if (!(await checkRateLimit(request, "post", 5))) {
+      return jsonError("게시글 작성은 10분에 5회까지 가능합니다.", 429);
+    }
+
     const body = await request.json();
     const attachments = validateAttachments(body.attachments);
     if (attachments === null) return jsonError("첨부파일 정보가 올바르지 않습니다.");
-    const nickname = validateText(body.nickname, 40);
+
     const title = validateText(body.title, 100);
     const content = validateText(body.content, 5000);
-    if (nickname.length < 2) return jsonError("닉네임은 2자 이상 입력해 주세요.");
+
     if (title.length < 2) return jsonError("제목은 2자 이상 입력해 주세요.");
     if (content.length < 2) return jsonError("내용을 2자 이상 입력해 주세요.");
+
     const blocked = moderationMessage(`${title}\n${content}`);
     if (blocked) return jsonError(blocked, 422);
+
     await ensureBoardTables();
     const sql = getSql();
+
     const rows = await sql`
-      INSERT INTO viewer_posts (nickname, title, content, attachments)
-      VALUES (${nickname}, ${title}, ${content}, ${JSON.stringify(attachments)}::jsonb)
-      RETURNING id, nickname, title, content, attachments, created_at
+      INSERT INTO viewer_posts (user_id, nickname, title, content, attachments)
+      VALUES (
+        ${member.id},
+        ${member.nickname},
+        ${title},
+        ${content},
+        ${JSON.stringify(attachments)}::jsonb
+      )
+      RETURNING id, user_id, nickname, title, content, attachments, created_at
     `;
+
     try {
       const { sendBoardPostNotification } = await import("../viewer-board/push-service.js");
       await sendBoardPostNotification(rows[0]);
     } catch (pushError) {
       console.error("Board notification failed; post was saved:", pushError);
     }
-    return Response.json({ ok: true, post: { ...rows[0], comment_count: 0 } }, { status: 201 });
+
+    return Response.json(
+      { ok: true, post: { ...rows[0], comment_count: 0 } },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Viewer posts POST:", error);
     return jsonError("게시글 등록 중 오류가 발생했습니다.", 500);
   }
 }
-
 export async function DELETE(request) {
   if (!adminAuthorized(request)) return jsonError("관리자 인증이 필요합니다.", 401);
   try {
@@ -107,3 +127,4 @@ function validateAttachments(value) {
   }
   return result;
 }
+

@@ -1,4 +1,5 @@
-import { ensureBoardTables, getSql, checkRateLimit, adminAuthorized, validateText, moderationMessage, jsonError } from "../viewer-board/db.js";
+﻿import { ensureBoardTables, getSql, checkRateLimit, adminAuthorized, validateText, moderationMessage, jsonError } from "../viewer-board/db.js";
+import { getSessionMember } from "../viewer-auth/auth.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,34 +26,52 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    if (!(await checkRateLimit(request, "comment", 15))) return jsonError("댓글 작성은 10분에 15회까지 가능합니다.", 429);
+    const member = await getSessionMember(request);
+    if (!member) return jsonError("댓글 작성은 로그인한 회원만 가능합니다.", 401);
+
+    if (!(await checkRateLimit(request, "comment", 15))) {
+      return jsonError("댓글 작성은 10분에 15회까지 가능합니다.", 429);
+    }
+
     const body = await request.json();
     const attachments = validateAttachments(body.attachments);
     if (attachments === null) return jsonError("첨부파일 정보가 올바르지 않습니다.");
+
     const postId = Number(body.postId);
-    const nickname = validateText(body.nickname, 40);
     const content = validateText(body.content, 1000);
-    if (!Number.isSafeInteger(postId) || postId <= 0) return jsonError("게시글 번호가 올바르지 않습니다.");
-    if (nickname.length < 2) return jsonError("닉네임은 2자 이상 입력해 주세요.");
+
+    if (!Number.isSafeInteger(postId) || postId <= 0) {
+      return jsonError("게시글 번호가 올바르지 않습니다.");
+    }
     if (content.length < 2) return jsonError("댓글을 2자 이상 입력해 주세요.");
+
     const blocked = moderationMessage(content);
     if (blocked) return jsonError(blocked, 422);
+
     await ensureBoardTables();
     const sql = getSql();
+
     const exists = await sql`SELECT id FROM viewer_posts WHERE id = ${postId}`;
     if (!exists.length) return jsonError("게시글을 찾을 수 없습니다.", 404);
+
     const rows = await sql`
-      INSERT INTO viewer_comments (post_id, nickname, content, attachments)
-      VALUES (${postId}, ${nickname}, ${content}, ${JSON.stringify(attachments)}::jsonb)
-      RETURNING id, post_id, nickname, content, attachments, created_at
+      INSERT INTO viewer_comments (user_id, post_id, nickname, content, attachments)
+      VALUES (
+        ${member.id},
+        ${postId},
+        ${member.nickname},
+        ${content},
+        ${JSON.stringify(attachments)}::jsonb
+      )
+      RETURNING id, user_id, post_id, nickname, content, attachments, created_at
     `;
+
     return Response.json({ ok: true, comment: rows[0] }, { status: 201 });
   } catch (error) {
     console.error("Viewer comments POST:", error);
     return jsonError("댓글 등록 중 오류가 발생했습니다.", 500);
   }
 }
-
 export async function DELETE(request) {
   if (!adminAuthorized(request)) return jsonError("관리자 인증이 필요합니다.", 401);
   try {
@@ -104,3 +123,4 @@ function validateAttachments(value) {
   }
   return result;
 }
+

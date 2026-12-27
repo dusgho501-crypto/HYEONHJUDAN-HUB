@@ -21,6 +21,14 @@ export default function ViewerBoard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [nickname, setNickname] = useState("");
+  const [member, setMember] = useState(null);
+  const [authMode, setAuthMode] = useState("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authNickname, setAuthNickname] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authCode, setAuthCode] = useState("");
+  const [issuedCode, setIssuedCode] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [postAttachments, setPostAttachments] = useState([]);
@@ -56,9 +64,17 @@ export default function ViewerBoard() {
 
   useEffect(() => {
     try {
-      setNickname(localStorage.getItem("hyeonju-board-nickname") || "");
       setBoardPushOn(localStorage.getItem("hyeonju-board-push") === "true");
     } catch {}
+
+    fetch("/api/viewer-auth/me", { cache: "no-store" })
+      .then(readJson)
+      .then((result) => {
+        setMember(result.member);
+        if (result.member) setNickname(result.member.nickname);
+      })
+      .catch((err) => setError(err.message));
+
     loadPosts();
   }, [loadPosts]);
 
@@ -300,6 +316,59 @@ export default function ViewerBoard() {
     }
   };
 
+  const submitAuth = async (event) => {
+    event.preventDefault();
+    if (authBusy) return;
+
+    setAuthBusy(true);
+    setError("");
+    setIssuedCode("");
+
+    try {
+      const isRegister = authMode === "register";
+      const endpoint = isRegister
+        ? "/api/viewer-auth/register"
+        : "/api/viewer-auth/login";
+
+      const body = isRegister
+        ? { email: authEmail, nickname: authNickname, password: authPassword }
+        : { email: authEmail, password: authPassword, verificationCode: authCode };
+
+      const result = await readJson(await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }));
+
+      setMember(result.member);
+      setNickname(result.member.nickname);
+      setIssuedCode(result.verificationCode || "");
+      setAuthPassword("");
+      setAuthCode("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const logoutMember = async () => {
+    try {
+      await readJson(await fetch("/api/viewer-auth/logout", { method: "POST" }));
+      setMember(null);
+      setNickname("");
+      setIssuedCode("");
+      setAuthPassword("");
+      setAuthCode("");
+      setAuthMode("login");
+      setPostAttachments([]);
+      setCommentAttachments([]);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const submitPost = async (event) => {
     event.preventDefault();
     if (busy) return;
@@ -308,9 +377,9 @@ export default function ViewerBoard() {
       const result = await readJson(await fetch("/api/viewer-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nickname, title, content, attachments: postAttachments }),
+        body: JSON.stringify({ title, content, attachments: postAttachments }),
       }));
-      try { localStorage.setItem("hyeonju-board-nickname", nickname.trim()); } catch {}
+
       setTitle("");
       setContent("");
       setPostAttachments([]);
@@ -332,9 +401,9 @@ export default function ViewerBoard() {
       const result = await readJson(await fetch("/api/viewer-comments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ postId: activePost.id, nickname, content: commentText, attachments: commentAttachments }),
+        body: JSON.stringify({ postId: activePost.id, content: commentText, attachments: commentAttachments }),
       }));
-      try { localStorage.setItem("hyeonju-board-nickname", nickname.trim()); } catch {}
+
       setComments((current) => [...current, result.comment]);
       setCommentText("");
       setCommentAttachments([]);
@@ -446,15 +515,75 @@ export default function ViewerBoard() {
 
       {error && <p className={styles.error} role="alert">{error}</p>}
 
+      {member ? (
+        <section className={styles.authCard}>
+          <div>
+            <b>{member.nickname}님, 환영합니다. 💜</b>
+            <p>회원으로 로그인되어 있습니다.</p>
+            {issuedCode && (
+              <div className={styles.issuedCode}>
+                <strong>회원 인증코드</strong>
+                <code>{issuedCode}</code>
+                <p>이 코드는 다시 확인할 수 없으니 안전한 곳에 보관해 주세요.</p>
+                <button type="button" onClick={() => navigator.clipboard?.writeText(issuedCode)}>
+                  인증코드 복사
+                </button>
+              </div>
+            )}
+          </div>
+          <button type="button" className={styles.authLogout} onClick={logoutMember}>로그아웃</button>
+        </section>
+      ) : (
+        <section className={styles.authCard}>
+          <div className={styles.sectionTitle}>
+            <div>
+              <span>MEMBER ACCESS</span>
+              <h2>{authMode === "register" ? "회원가입" : "회원 로그인"}</h2>
+            </div>
+          </div>
+
+          <div className={styles.authTabs}>
+            <button type="button" className={authMode === "login" ? styles.authTabActive : ""} onClick={() => { setAuthMode("login"); setIssuedCode(""); setError(""); }}>로그인</button>
+            <button type="button" className={authMode === "register" ? styles.authTabActive : ""} onClick={() => { setAuthMode("register"); setIssuedCode(""); setError(""); }}>회원가입</button>
+          </div>
+
+          <form className={styles.authForm} onSubmit={submitAuth}>
+            <label>이메일
+              <input type="email" value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} autoComplete="email" placeholder="이메일 주소" required />
+            </label>
+
+            {authMode === "register" && (
+              <label>게시판 닉네임
+                <input value={authNickname} onChange={(e) => setAuthNickname(e.target.value)} maxLength={40} minLength={2} placeholder="사용할 닉네임" required />
+              </label>
+            )}
+
+            <label>비밀번호
+              <input type="password" value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} minLength={10} maxLength={128} autoComplete={authMode === "register" ? "new-password" : "current-password"} placeholder="10자 이상 입력해 주세요." required />
+            </label>
+
+            {authMode === "login" && (
+              <label>회원 인증코드 (영문 대문자 8자리)
+                <input value={authCode} onChange={(e) => setAuthCode(e.target.value.toUpperCase())} maxLength={8} minLength={8} pattern="[A-Z]{8}" autoComplete="off" placeholder="예: ABCDEFGH" required />
+              </label>
+            )}
+
+            <button className={styles.submitButton} type="submit" disabled={authBusy}>
+              {authBusy ? "처리 중..." : authMode === "register" ? "회원가입하기" : "로그인하기"}
+            </button>
+          </form>
+          <p className={styles.helper}>회원가입 시 발급되는 8자리 인증코드는 반드시 따로 보관해 주세요.</p>
+        </section>
+      )}
+
+      {member && (
       <section className={styles.writeCard}>
         <div className={styles.sectionTitle}>
           <div><span>WRITE A STORY</span><h2>새 글 작성</h2></div>
-          <span className={styles.guestBadge}>회원가입 없이 작성</span>
+          <span className={styles.guestBadge}>회원 전용</span>
         </div>
         <form onSubmit={submitPost} className={styles.form}>
-          <label>유튜브 시청 닉네임
-            <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={40} placeholder="유튜브에서 사용하는 닉네임" required minLength={2}/>
-          </label>
+
           <label>제목
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} placeholder="제목을 입력해 주세요." required minLength={2}/>
           </label>
@@ -468,9 +597,10 @@ export default function ViewerBoard() {
             </div>
             <button className={styles.submitButton} disabled={busy} type="submit">{busy ? "등록 중..." : "게시글 등록하기"}</button>
           </div>
-          <small className={styles.helper}>입력한 닉네임은 이 브라우저에 저장되어 다음 작성 때 자동으로 표시됩니다.</small>
+
         </form>
       </section>
+      )}
 
       <section className={styles.listSection}>
         <div className={styles.sectionTitle}>
@@ -520,12 +650,17 @@ export default function ViewerBoard() {
               </div>
             ))}
           </div>
-          {attachmentComposer("comment")}
-          <form className={styles.commentForm} onSubmit={submitComment}>
-            <input aria-label="댓글 내용" value={commentText} onChange={(e) => setCommentText(e.target.value)} maxLength={1000} minLength={2} placeholder="댓글을 입력해 주세요." required/>
-            <button type="submit" disabled={busy}>등록</button>
-          </form>
-          {!nickname.trim() && <p className={styles.helper}>댓글을 작성하려면 위의 닉네임을 먼저 입력해 주세요.</p>}
+          {member ? (
+            <>
+              {attachmentComposer("comment")}
+              <form className={styles.commentForm} onSubmit={submitComment}>
+                <input aria-label="댓글 내용" value={commentText} onChange={(e) => setCommentText(e.target.value)} maxLength={1000} minLength={2} placeholder="댓글을 입력해 주세요." required/>
+                <button type="submit" disabled={busy}>등록</button>
+              </form>
+            </>
+          ) : (
+            <p className={styles.authNotice}>댓글 작성은 회원 로그인 후 이용할 수 있습니다.</p>
+          )}
         </section>
       )}
 
