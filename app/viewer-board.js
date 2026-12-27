@@ -29,6 +29,8 @@ export default function ViewerBoard() {
   const [authCode, setAuthCode] = useState("");
   const [issuedCode, setIssuedCode] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [reissueBusy, setReissueBusy] = useState(false);
+  const [reissuedCode, setReissuedCode] = useState('');
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [postAttachments, setPostAttachments] = useState([]);
@@ -352,6 +354,29 @@ export default function ViewerBoard() {
     }
   };
 
+  const reissueVerificationCode = async () => {
+    if (reissueBusy) return;
+
+    setReissueBusy(true);
+    setError("");
+    setReissuedCode("");
+
+    try {
+      const result = await readJson(await fetch("/api/viewer-auth/reissue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: authEmail, password: authPassword }),
+      }));
+
+      setReissuedCode(result.verificationCode || "");
+      setAuthCode("");
+      setAuthPassword("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setReissueBusy(false);
+    }
+  };
   const logoutMember = async () => {
     try {
       await readJson(await fetch("/api/viewer-auth/logout", { method: "POST" }));
@@ -572,6 +597,31 @@ export default function ViewerBoard() {
               {authBusy ? "처리 중..." : authMode === "register" ? "회원가입하기" : "로그인하기"}
             </button>
           </form>
+          {authMode === "login" && (
+            <div className={styles.authForm}>
+              <button
+                type="button"
+                className={styles.submitButton}
+                onClick={reissueVerificationCode}
+                disabled={reissueBusy || authBusy || !authEmail.trim() || authPassword.length < 10}
+              >
+                {reissueBusy ? "새 인증코드 발급 중..." : "인증코드를 잊으셨나요? 재발급"}
+              </button>
+
+              {reissuedCode && (
+                <div className={styles.notice}>
+                  <p>새 인증코드가 발급되었습니다. 기존 코드는 더 이상 사용할 수 없습니다.</p>
+                  <code>{reissuedCode}</code>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(reissuedCode)}
+                  >
+                    새 인증코드 복사
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <p className={styles.helper}>회원가입 시 발급되는 8자리 인증코드는 반드시 따로 보관해 주세요.</p>
         </section>
       )}

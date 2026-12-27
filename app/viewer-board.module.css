@@ -548,3 +548,28 @@
   .authLogout { align-self: flex-end; }
   .authForm { width: 100%; max-width: none; }
 }
+/* 로그인 및 회원가입 화면 전용 정렬 */
+.authCard:has(.authTabs) {
+  display: block;
+}
+
+.authCard:has(.authTabs) > .sectionTitle {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.authCard:has(.authTabs) > .authTabs {
+  margin: 12px 0 18px;
+}
+
+.authCard:has(.authTabs) .authForm {
+  width: 100%;
+  max-width: 520px;
+}
+
+.authCard:has(.authTabs) .notice {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  margin-top: 12px;
+}
